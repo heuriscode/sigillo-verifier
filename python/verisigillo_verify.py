@@ -8,7 +8,9 @@ What it checks:
 * canon-1 text and hashes (§2), the seal row hash and chain (§3);
 * a receipt's ``eddsa-canon-1`` proof against a TRUSTED ledger DID (§4), and
   that it matches the record's projection and, if given, the payload;
-* RFC 6962/9162 Merkle roots, inclusion and consistency proofs (§5);
+* RFC 6962/9162 Merkle roots, inclusion and consistency proofs (§5); leaves are
+  UTF-8 text by default, or with ``leaf_encoding="raw"`` 64-hex-character
+  digests hashed as 32 bytes, for host logs that hash 32-byte event digests;
 * a signed checkpoint note against a TRUSTED checkpoint DID (§6).
 Which DIDs to trust comes from the published key log, whose genesis note is
 signed by the platform root pinned out of band (§7). This module does not
@@ -19,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import unicodedata
 from typing import Any
 
@@ -179,8 +182,17 @@ def check_receipt(
 # ------------------------------------------------------------------- §5 Merkle
 
 
-def _leaf(leaf: str) -> bytes:
-    return hashlib.sha256(b"\x00" + leaf.encode("utf-8")).digest()
+_RAW_LEAF = re.compile(r"[0-9a-f]{64}")
+
+
+def _leaf(leaf: str, leaf_encoding: str = "text") -> bytes:
+    if leaf_encoding == "text":
+        return hashlib.sha256(b"\x00" + leaf.encode("utf-8")).digest()
+    if leaf_encoding == "raw":
+        if not isinstance(leaf, str) or _RAW_LEAF.fullmatch(leaf) is None:
+            raise ValueError("raw leaf must be exactly 64 lowercase hex characters")
+        return hashlib.sha256(b"\x00" + bytes.fromhex(leaf)).digest()
+    raise ValueError(f"unknown leaf_encoding: {leaf_encoding!r}")
 
 
 def _node(a: bytes, b: bytes) -> bytes:
@@ -196,16 +208,23 @@ def _mth(d: list[bytes]) -> bytes:
     return _node(_mth(d[:k]), _mth(d[k:]))
 
 
-def merkle_root(leaves: list[str]) -> str:
-    return _mth([_leaf(x) for x in leaves]).hex()
+def merkle_root(leaves: list[str], leaf_encoding: str = "text") -> str:
+    return _mth([_leaf(x, leaf_encoding) for x in leaves]).hex()
 
 
-def inclusion_ok(leaf: str, index: int, size: int, proof: list[str], root: str) -> bool:
+def inclusion_ok(
+    leaf: str,
+    index: int,
+    size: int,
+    proof: list[str],
+    root: str,
+    leaf_encoding: str = "text",
+) -> bool:
     """RFC 9162 §2.1.3.2."""
     try:
         if not 0 <= index < size:
             return False
-        fn, sn, r = index, size - 1, _leaf(leaf)
+        fn, sn, r = index, size - 1, _leaf(leaf, leaf_encoding)
         for p in (bytes.fromhex(x) for x in proof):
             if sn == 0:
                 return False

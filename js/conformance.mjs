@@ -1,6 +1,7 @@
 // Runs the JS verifier against the conformance vectors. Exit 0 = conforms.
 // Usage: node conformance.mjs <path to verify_vectors.json>
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import * as v from "./verisigillo-verify.mjs";
 
 const V = JSON.parse(readFileSync(process.argv[2], "utf8"));
@@ -45,6 +46,15 @@ for (const p of m.inclusion) {
 }
 for (const c of m.consistency) {
   expect(await v.consistencyOk(c.old_size, m.roots[String(c.old_size)], c.new_size, m.roots[String(c.new_size)], c.proof), `consistency ${c.old_size}->${c.new_size}`);
+}
+
+// raw-byte leaves (host logs that hash 32-byte digests), when the vectors ship
+const RAW = join(dirname(process.argv[2]), "merkle_raw_leaf_vectors.json");
+if (existsSync(RAW)) {
+  for (const rv of JSON.parse(readFileSync(RAW, "utf8"))) {
+    expect((await v.merkleRoot(rv.leaves, { leafEncoding: "raw" })) === rv.root, `raw root ${rv.leaves.length}`);
+    expect((await v.merkleRoot(rv.leaves)) !== rv.root, `text leaves must differ ${rv.leaves.length}`);
+  }
 }
 
 // refusals: values JSON cannot carry exactly are refused, never guessed

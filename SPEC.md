@@ -80,6 +80,8 @@ Every tree-included record (seals, attestations, keys, templates, host registrat
 
 Inclusion proofs (`GET /v1/public/proof/{ledger_index}?checkpoint={seq}`) and consistency proofs (`GET /v1/public/consistency?old=&new=`) are lists of hex digests, verified exactly as RFC 9162 §2.1.3.2 and §2.1.4.2 describe. (The proof index is 0-based: `ledger_index - 1`.)
 
+**Raw-byte leaves (host logs).** A host may keep its own Merkle tree over 32-byte digests (for example, the events of one run) and attest only its root. Such trees use the same RFC 6962 shape and node rule, but each leaf digest is `SHA-256(0x00 || the 32 bytes)` of a 64-character lowercase hex digest, not of its text. The verifiers take this as an option (`leaf_encoding="raw"` in Python, `{leafEncoding: "raw"}` in JavaScript); `vectors/merkle_raw_leaf_vectors.json` holds conformance roots for it. Verisigillo's own log always uses text leaves.
+
 ## 6. Checkpoints
 
 Every few minutes the service signs a **checkpoint note**: `{type: "SigilloCheckpoint", seq, tree_size, root_hash, prev_root, ledger}` with an `eddsa-canon-1` proof by the published **checkpoint** key (not the ledger key). `GET /v1/public/checkpoints/latest` and `/{seq}` return it as `signed_note`, plus `key_id`, the id of the key-log row that signed it.

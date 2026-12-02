@@ -111,6 +111,19 @@ def main(path: str) -> int:
         "ots digest",
     )
 
+    raw = Path(path).with_name("merkle_raw_leaf_vectors.json")
+    if raw.exists():  # raw-byte leaves: host logs that hash 32-byte digests
+        for rv in json.loads(raw.read_text(encoding="utf8")):
+            n = len(rv["leaves"])
+            expect(
+                v.merkle_root(rv["leaves"], leaf_encoding="raw") == rv["root"],
+                f"raw root {n}",
+            )
+            expect(
+                v.merkle_root(rv["leaves"]) != rv["root"],
+                f"text leaves must differ {n}",
+            )
+
     if failures:
         print(f"FAIL ({len(failures)}):\n" + "\n".join(failures), file=sys.stderr)
         return 1

@@ -154,7 +154,17 @@ const cat = (...parts) => {
   }
   return out;
 };
-const leafDigest = (leaf) => sha256(cat(new Uint8Array([0]), enc.encode(leaf)));
+// leafEncoding "text": UTF-8 bytes of the leaf. "raw": the leaf is exactly 64
+// lowercase hex characters, hashed as its 32 decoded bytes (for host logs that
+// hash 32-byte event digests).
+const leafDigest = async (leaf, leafEncoding = "text") => {
+  if (leafEncoding === "text") return sha256(cat(new Uint8Array([0]), enc.encode(leaf)));
+  if (leafEncoding === "raw") {
+    if (typeof leaf !== "string" || !/^[0-9a-f]{64}$/.test(leaf)) throw new Error("bad raw leaf");
+    return sha256(cat(new Uint8Array([0]), fromHex(leaf)));
+  }
+  throw new Error(`unknown leafEncoding: ${leafEncoding}`);
+};
 const nodeDigest = (a, b) => sha256(cat(new Uint8Array([1]), a, b));
 const fromHex = (h) => {
   if (!/^([0-9a-f]{2})*$/.test(h)) throw new Error("bad hex");
@@ -169,14 +179,14 @@ async function mth(d) {
   return nodeDigest(await mth(d.slice(0, k)), await mth(d.slice(k)));
 }
 
-export async function merkleRoot(leaves) {
-  return hex(await mth(await Promise.all(leaves.map(leafDigest))));
+export async function merkleRoot(leaves, { leafEncoding = "text" } = {}) {
+  return hex(await mth(await Promise.all(leaves.map((x) => leafDigest(x, leafEncoding)))));
 }
 
-export async function inclusionOk(leaf, index, size, proof, root) {
+export async function inclusionOk(leaf, index, size, proof, root, { leafEncoding = "text" } = {}) {
   try {
     if (!(index >= 0 && index < size)) return false;
-    let fn = index, sn = size - 1, r = await leafDigest(leaf);
+    let fn = index, sn = size - 1, r = await leafDigest(leaf, leafEncoding);
     for (const p of proof.map(fromHex)) {
       if (sn === 0) return false;
       if (fn & 1 || fn === sn) {
